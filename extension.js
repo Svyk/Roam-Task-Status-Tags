@@ -1536,8 +1536,59 @@ function registerAiTools(extensionAPI, tools) {
     }
   };
 }
-function createAiToolsManager({ extensionAPI, api, setStatusForAgent } = {}) {
+var AI_META_KEY = "task-status-tags-meta";
+var AI_META = Object.freeze({
+  nativeExtension: "https://svyk.github.io/Roam-Task-Status-Tags/",
+  name: "Task Status Tags",
+  description: "Workflow status tags such as Active, Waiting or In Review on Roam TODO and DONE tasks: list, count, read and set them.",
+  guide: "A workflow status is a tag, #[[task-status/<Name>]], on a {{[[TODO]]}} or {{[[DONE]]}} block. Statuses are configured per graph in task, media and extra groups, so call list_statuses first for the exact names. Use list_tasks (optionally one status; DONE tasks only with include_done) and status_counts to find and count tasks by status, and get_task_status to check up to 50 blocks by uid. To change a status call set_task_status (1 to 10 changes; status null clears the tag) instead of editing the tag in block text: it routes Better Tasks tasks through Better Tasks and updates the activity log. It works only on existing TODO or DONE tasks; it never creates statuses, never turns a plain block into a task and never changes TODO/DONE.",
+  keywords: Object.freeze([
+    "status",
+    "statuses",
+    "task status",
+    "in review",
+    "waiting",
+    "active",
+    "holding",
+    "incubating",
+    "alert",
+    "cancelled",
+    "workflow",
+    "kanban"
+  ]),
+  examples: Object.freeze([
+    "which tasks are in review",
+    "set this task to active",
+    "mark these as waiting",
+    "show task status counts",
+    "clear the status on this task",
+    "what statuses can I use"
+  ]),
+  tools: Object.freeze([])
+});
+function installAiMeta(windowLike) {
+  if (!windowLike) return () => {
+  };
+  const entry = { ...AI_META, keywords: [...AI_META.keywords], examples: [...AI_META.examples], tools: [] };
+  try {
+    windowLike.RoamExtensionTools ?? (windowLike.RoamExtensionTools = {});
+    windowLike.RoamExtensionTools[AI_META_KEY] = entry;
+  } catch {
+    return () => {
+    };
+  }
+  return () => {
+    try {
+      if (windowLike.RoamExtensionTools?.[AI_META_KEY] === entry) {
+        delete windowLike.RoamExtensionTools[AI_META_KEY];
+      }
+    } catch {
+    }
+  };
+}
+function createAiToolsManager({ extensionAPI, api, setStatusForAgent, windowLike } = {}) {
   let unregister = null;
+  let removeMeta = null;
   let statusesListener = null;
   function updateDynamicTools() {
     const ai = extensionAPI?.ai;
@@ -1568,6 +1619,7 @@ function createAiToolsManager({ extensionAPI, api, setStatusForAgent } = {}) {
     if (typeof extensionAPI?.ai?.addTool !== "function") return;
     const tools = createAiTools({ api, setStatusForAgent });
     unregister = registerAiTools(extensionAPI, tools);
+    removeMeta = installAiMeta(windowLike);
     if (typeof api?.addEventListener === "function") {
       statusesListener = () => updateDynamicTools();
       api.addEventListener("statuses", statusesListener);
@@ -1578,6 +1630,11 @@ function createAiToolsManager({ extensionAPI, api, setStatusForAgent } = {}) {
       api.removeEventListener("statuses", statusesListener);
     }
     statusesListener = null;
+    if (removeMeta) {
+      const drop = removeMeta;
+      removeMeta = null;
+      drop();
+    }
     if (unregister) {
       const stop = unregister;
       unregister = null;
@@ -9409,6 +9466,7 @@ a.rm-page-ref[data-task-status-key="${keySelector}"],
     aiToolsManager = createAiToolsManager({
       extensionAPI,
       api: publicApi,
+      windowLike: window,
       setStatusForAgent: async (uid, name, { userUid } = {}) => {
         let catalog;
         try {

@@ -4819,6 +4819,7 @@ a.rm-page-ref[data-task-status-key="${keySelector}"],
     aiToolsManager = createAiToolsManager({
       extensionAPI,
       api: publicApi,
+      windowLike: window,
       setStatusForAgent: async (uid, name, { userUid } = {}) => {
         let catalog;
         try {
